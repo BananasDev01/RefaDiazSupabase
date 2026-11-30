@@ -88,6 +88,18 @@ export function validateClientPayload(
           message: "Debe estar entre 1886 y 2100",
         });
       }
+      if (
+        vehicle.radiatorSerialNumber !== undefined &&
+        vehicle.radiatorSerialNumber !== null &&
+        (typeof vehicle.radiatorSerialNumber !== "string" ||
+          !vehicle.radiatorSerialNumber.trim() ||
+          vehicle.radiatorSerialNumber.trim().length > 50)
+      ) {
+        errors.push({
+          field: `${field}.radiatorSerialNumber`,
+          message: "Debe tener de 1 a 50 caracteres",
+        });
+      }
     });
   }
 

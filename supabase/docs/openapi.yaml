@@ -1446,6 +1446,10 @@ components:
           type: string
         plate:
           type: string
+        radiatorSerialNumber:
+          type: string
+          maxLength: 50
+          description: Número de serie del radiador; «SIN SERIE» si no tiene. Se copia a cada orden del vehículo.
         comments:
           type: string
       additionalProperties: false
@@ -1471,6 +1475,8 @@ components:
         plate:
           $ref: "#/components/schemas/NullableString"
         plateNormalized:
+          $ref: "#/components/schemas/NullableString"
+        radiatorSerialNumber:
           $ref: "#/components/schemas/NullableString"
         comments:
           $ref: "#/components/schemas/NullableString"

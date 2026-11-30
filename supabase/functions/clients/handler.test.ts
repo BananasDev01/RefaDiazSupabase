@@ -231,3 +231,23 @@ Deno.test("same client externalId replay returns 200", async () => {
   assertEquals(response.status, 200);
   assertEquals((await body(response)).idempotentReplay, true);
 });
+
+Deno.test("vehicles accept the radiator serial and reject a blank or long one", () => {
+  const base = {
+    externalId: "80000000-0000-4000-8000-000000000001",
+    clientName: "Cliente Serie",
+    phoneNumber: "8112345678",
+    vehicles: [{
+      externalId: "4f8a2b1e-0b7e-4a6b-9d1c-2a3b4c5d6e7f",
+      radiatorSerialNumber: "SIN SERIE",
+    }],
+  };
+  assert(validateClientPayload(base).ok, "Accept SIN SERIE");
+  for (const radiatorSerialNumber of ["   ", "X".repeat(51), 123]) {
+    const result = validateClientPayload({
+      ...base,
+      vehicles: [{ ...base.vehicles[0], radiatorSerialNumber }],
+    });
+    assert(!result.ok, `Reject ${String(radiatorSerialNumber).slice(0, 10)}`);
+  }
+});
