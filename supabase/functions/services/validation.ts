@@ -303,3 +303,64 @@ export function validateQuickPhrasesPayload(
   }
   return errors.length ? { ok: false, errors } : { ok: true };
 }
+
+export const TOWER_COLORS = [
+  "GREEN",
+  "RED",
+  "BLUE",
+  "YELLOW",
+  "PURPLE",
+  "GRAY",
+] as const;
+
+export function validateTowersPayload(
+  payload: Record<string, unknown>,
+): ValidationResult {
+  const errors: Array<{ field: string; message: string }> = [];
+  if (!Array.isArray(payload.towers)) {
+    errors.push({ field: "towers", message: "Debe ser un arreglo" });
+    return { ok: false, errors };
+  }
+  if (payload.towers.length > 200) {
+    errors.push({ field: "towers", message: "Máximo 200 torres" });
+  }
+  const names = new Set<string>();
+  payload.towers.forEach((candidate, index) => {
+    const field = `towers[${index}]`;
+    if (
+      !candidate || typeof candidate !== "object" || Array.isArray(candidate)
+    ) {
+      errors.push({ field, message: "Debe ser un objeto" });
+      return;
+    }
+    const tower = candidate as Record<string, unknown>;
+    if (
+      tower.externalId !== undefined && tower.externalId !== null &&
+      !isUuid(tower.externalId)
+    ) {
+      errors.push({
+        field: `${field}.externalId`,
+        message: "Debe ser un UUID válido",
+      });
+    }
+    const name = typeof tower.name === "string"
+      ? tower.name.trim().toUpperCase()
+      : "";
+    if (!name || name.length > 20) {
+      errors.push({
+        field: `${field}.name`,
+        message: "Debe tener de 1 a 20 caracteres",
+      });
+    } else if (names.has(name)) {
+      errors.push({ field: `${field}.name`, message: "Nombre repetido" });
+    } else names.add(name);
+    if (
+      !TOWER_COLORS.includes(
+        String(tower.color).toUpperCase() as typeof TOWER_COLORS[number],
+      )
+    ) {
+      errors.push({ field: `${field}.color`, message: "Color no válido" });
+    }
+  });
+  return errors.length ? { ok: false, errors } : { ok: true };
+}

@@ -512,6 +512,91 @@ paths:
           $ref: "#/components/responses/Forbidden"
         "500":
           $ref: "#/components/responses/ServerError"
+  /services/towers:
+    get:
+      tags: [Services]
+      operationId: listWorkshopTowers
+      summary: Listar las torres del taller y qué orden ocupa cada una
+      responses:
+        "200":
+          description: Torres activas en su orden, con el carro que ocupa cada una
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/WorkshopTower"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "500":
+          $ref: "#/components/responses/ServerError"
+    put:
+      tags: [Services]
+      operationId: replaceWorkshopTowers
+      summary: Reemplazar la lista completa de torres
+      description: Edita, reordena, agrega y desactiva torres en una sola operación. Las torres que no vengan se desactivan y liberan su carro.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/WorkshopTowerListRequest"
+      responses:
+        "200":
+          description: Torres activas en su orden, con el carro que ocupa cada una
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/WorkshopTower"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "500":
+          $ref: "#/components/responses/ServerError"
+  /services/{serviceExternalId}/tower:
+    put:
+      tags: [Services]
+      operationId: assignServiceTower
+      summary: Asignar, cambiar o quitar la torre de una orden en progreso
+      description: Si la torre ya la tiene otra orden, las dos intercambian torre. No cambia la versión de la orden.
+      parameters:
+        - $ref: "#/components/parameters/ServiceExternalIdPath"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [towerExternalId]
+              properties:
+                towerExternalId:
+                  type: string
+                  format: uuid
+                  nullable: true
+      responses:
+        "200":
+          description: Torres activas en su orden, con el carro que ocupa cada una
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/WorkshopTower"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "500":
+          $ref: "#/components/responses/ServerError"
   /services/{serviceExternalId}:
     get:
       tags: [Services]
@@ -1361,6 +1446,10 @@ components:
           type: string
         plate:
           type: string
+        radiatorSerialNumber:
+          type: string
+          maxLength: 50
+          description: Número de serie del radiador; «SIN SERIE» si no tiene. Se copia a cada orden del vehículo.
         comments:
           type: string
       additionalProperties: false
@@ -1386,6 +1475,8 @@ components:
         plate:
           $ref: "#/components/schemas/NullableString"
         plateNormalized:
+          $ref: "#/components/schemas/NullableString"
+        radiatorSerialNumber:
           $ref: "#/components/schemas/NullableString"
         comments:
           $ref: "#/components/schemas/NullableString"
@@ -1652,6 +1743,72 @@ components:
           minLength: 1
           maxLength: 500
       additionalProperties: false
+    TowerColor:
+      type: string
+      enum: [GREEN, RED, BLUE, YELLOW, PURPLE, GRAY]
+    ServiceTower:
+      type: object
+      required: [externalId, name, color]
+      properties:
+        externalId:
+          type: string
+          format: uuid
+        name:
+          type: string
+          maxLength: 20
+        color:
+          $ref: "#/components/schemas/TowerColor"
+    WorkshopTower:
+      type: object
+      required: [externalId, name, color, displayOrder]
+      properties:
+        externalId:
+          type: string
+          format: uuid
+        name:
+          type: string
+          maxLength: 20
+        color:
+          $ref: "#/components/schemas/TowerColor"
+        displayOrder:
+          type: integer
+          minimum: 1
+        service:
+          type: object
+          nullable: true
+          required: [externalId, folioSeries, label]
+          properties:
+            externalId:
+              type: string
+              format: uuid
+            folioSeries:
+              type: string
+            folioNumber:
+              type: integer
+              nullable: true
+            label:
+              type: string
+    WorkshopTowerListRequest:
+      type: object
+      required: [towers]
+      properties:
+        towers:
+          type: array
+          maxItems: 200
+          items:
+            type: object
+            required: [name, color]
+            properties:
+              externalId:
+                type: string
+                format: uuid
+                nullable: true
+              name:
+                type: string
+                minLength: 1
+                maxLength: 20
+              color:
+                $ref: "#/components/schemas/TowerColor"
     ServiceQuickPhrase:
       type: object
       required: [externalId, phrase, displayOrder]
@@ -1823,6 +1980,11 @@ components:
           $ref: "#/components/schemas/NullableString"
         internalNote:
           $ref: "#/components/schemas/NullableString"
+        tower:
+          allOf:
+            - $ref: "#/components/schemas/ServiceTower"
+          nullable: true
+          description: Torre donde está el carro hoy; solo en órdenes en progreso.
         serviceDate:
           $ref: "#/components/schemas/NullableDate"
         clientVehicleId:

@@ -12,6 +12,7 @@ import {
   QUICK_PHRASE_FIELDS,
   validateQuickPhrasesPayload,
   validateServicePayload,
+  validateTowersPayload,
   validateTransitionPayload,
 } from "./validation.ts";
 
@@ -202,6 +203,66 @@ async function handleQuickPhraseReplace(
   return jsonResponse(convertToCamelCase(data));
 }
 
+async function handleTowerList(supabase: any): Promise<Response> {
+  const { data, error } = await supabase.rpc("list_workshop_towers_v1");
+  if (error) return rpcErrorResponse(error);
+  return jsonResponse(convertToCamelCase(data));
+}
+
+async function handleTowerReplace(
+  req: Request,
+  supabase: any,
+  authorization: AppAuthorization,
+): Promise<Response> {
+  const body = await readJsonObject(req);
+  if (body instanceof Response) return body;
+  const validation = validateTowersPayload(body);
+  if (!validation.ok) return validationResponse(validation.errors);
+  const towers = (body.towers as Array<Record<string, unknown>>).map((
+    tower,
+  ) => ({
+    external_id: tower.externalId ?? null,
+    name: (tower.name as string).trim().toUpperCase(),
+    color: String(tower.color).toUpperCase(),
+  }));
+  const { data, error } = await supabase.rpc("replace_workshop_towers_v1", {
+    p_towers: towers,
+    p_actor_user_id: authorization.userId,
+  });
+  if (error) return rpcErrorResponse(error);
+  return jsonResponse(convertToCamelCase(data));
+}
+
+async function handleTowerAssignment(
+  serviceExternalId: string,
+  req: Request,
+  supabase: any,
+  authorization: AppAuthorization,
+): Promise<Response> {
+  if (!isUuid(serviceExternalId)) {
+    return jsonResponse({
+      code: "SERVICE_ID_INVALID",
+      error: "El externalId no es válido",
+    }, 400);
+  }
+  const body = await readJsonObject(req);
+  if (body instanceof Response) return body;
+  const towerExternalId = body.towerExternalId ?? null;
+  if (towerExternalId !== null && !isUuid(towerExternalId)) {
+    return validationResponse([{
+      field: "towerExternalId",
+      message: "Debe ser un UUID válido o null",
+    }]);
+  }
+  const { data, error } = await supabase.rpc("assign_service_tower_v1", {
+    p_service_external_id: serviceExternalId,
+    p_tower_external_id: towerExternalId,
+    p_actor_user_id: authorization.userId,
+  });
+  if (error) return rpcErrorResponse(error);
+  return jsonResponse(convertToCamelCase(data));
+}
+
 export async function handleServicesRequest(
   req: Request,
   supabase: any,
@@ -216,6 +277,9 @@ export async function handleServicesRequest(
     }
     if (segments.length === 1 && segments[0] === "quick-phrases") {
       return await handleQuickPhraseList(url, supabase);
+    }
+    if (segments.length === 1 && segments[0] === "towers") {
+      return await handleTowerList(supabase);
     }
     if (segments.length === 1) {
       return await handleServiceDetail(segments[0], supabase);
@@ -248,6 +312,23 @@ export async function handleServicesRequest(
     return jsonResponse(
       response,
       response.idempotentReplay === true ? 200 : 201,
+    );
+  }
+
+  if (
+    req.method === "PUT" && segments.length === 1 && segments[0] === "towers"
+  ) {
+    return await handleTowerReplace(req, supabase, authorization);
+  }
+
+  if (
+    req.method === "PUT" && segments.length === 2 && segments[1] === "tower"
+  ) {
+    return await handleTowerAssignment(
+      segments[0],
+      req,
+      supabase,
+      authorization,
     );
   }
 
