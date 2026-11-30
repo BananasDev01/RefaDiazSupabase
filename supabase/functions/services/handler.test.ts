@@ -406,3 +406,106 @@ Deno.test("quick phrases reject empty text", async () => {
   assertEquals(response.status, 400);
   assertEquals(supabase.calls.length, 0);
 });
+
+Deno.test("towers are listed, replaced and assigned with swaps done in the database", async () => {
+  const tower = {
+    external_id: "90000000-0000-4000-8000-000000000020",
+    name: "1V",
+    color: "GREEN",
+    display_order: 1,
+    service: null,
+  };
+  const supabase = fakeSupabase(() => ({ data: [tower] }));
+
+  const list = await handleServicesRequest(
+    new Request("http://localhost/services/towers"),
+    supabase,
+    authorization,
+  );
+  assertEquals(list.status, 200);
+  assertEquals(supabase.calls[0].name, "list_workshop_towers_v1");
+  assertEquals((await body(list))[0].displayOrder, 1);
+
+  const replace = await handleServicesRequest(
+    new Request("http://localhost/services/towers", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        towers: [
+          { externalId: tower.external_id, name: " 1v ", color: "green" },
+          { name: "10", color: "GRAY" },
+        ],
+      }),
+    }),
+    supabase,
+    authorization,
+  );
+  assertEquals(replace.status, 200);
+  assertEquals(supabase.calls[1].args.p_towers, [
+    { external_id: tower.external_id, name: "1V", color: "GREEN" },
+    { external_id: null, name: "10", color: "GRAY" },
+  ]);
+
+  const assign = await handleServicesRequest(
+    new Request(
+      "http://localhost/services/90000000-0000-4000-8000-000000000001/tower",
+      {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ towerExternalId: tower.external_id }),
+      },
+    ),
+    supabase,
+    authorization,
+  );
+  assertEquals(assign.status, 200);
+  assertEquals(supabase.calls[2].name, "assign_service_tower_v1");
+  assertEquals(supabase.calls[2].args, {
+    p_service_external_id: "90000000-0000-4000-8000-000000000001",
+    p_tower_external_id: tower.external_id,
+    p_actor_user_id: authorization.userId,
+  });
+});
+
+Deno.test("towers reject repeated names and unknown colors", async () => {
+  const supabase = fakeSupabase(() => ({}));
+  const response = await handleServicesRequest(
+    new Request("http://localhost/services/towers", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        towers: [
+          { name: "1V", color: "GREEN" },
+          { name: "1v", color: "ORANGE" },
+        ],
+      }),
+    }),
+    supabase,
+    authorization,
+  );
+  assertEquals(response.status, 400);
+  const errors = (await body(response)).details.map((
+    error: { field: string },
+  ) => error.field);
+  assertEquals(errors, ["towers[1].name", "towers[1].color"]);
+  assertEquals(supabase.calls.length, 0);
+});
+
+Deno.test("assigning a tower to a completed order is rejected", async () => {
+  const supabase = fakeSupabase(() => ({
+    error: { code: "55000", message: "SERVICE_INVALID_STATE" },
+  }));
+  const response = await handleServicesRequest(
+    new Request(
+      "http://localhost/services/90000000-0000-4000-8000-000000000001/tower",
+      {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ towerExternalId: null }),
+      },
+    ),
+    supabase,
+    authorization,
+  );
+  assertEquals(response.status, 422);
+});
